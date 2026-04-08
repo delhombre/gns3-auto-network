@@ -1,0 +1,105 @@
+# =============================================================================
+# Part 1 — Routage statique (65%) — Docker FRRouting
+# =============================================================================
+#
+#   PC1 (.1) ---[192.168.1.0/24]--- R1 (.254) ---[192.168.0.0/24]--- R2 (.2)
+#                                    |                                  |
+#                 R4 (.253) ---------+                          (.254) R2
+#                  |                                                    |
+#           [193.1.1.0/24]                                    [192.168.2.0/24]
+#                  |                                                    |
+#                 R3 (.2)                                             PC2 (.1)
+#                  |
+#           [192.168.3.0/24]
+#                  |
+#                PC3 (.1)
+# =============================================================================
+
+project_name: "Part1-Routage-Statique"
+
+# ---------------------------------------------------------------------------
+# Templates — FRRouting auto-provisioned if missing
+# ---------------------------------------------------------------------------
+templates:
+  router:
+    name: "FRRouting"
+    config_path: "/etc/frr/frr.conf"
+    needs_daemons: true         # deploy.py will also upload /etc/frr/daemons
+  switch:
+    name: "Ethernet switch"
+  pc:
+    name: "VPCS"
+    config_path: "startup.vpc"
+
+# ---------------------------------------------------------------------------
+# Nodes
+# ---------------------------------------------------------------------------
+nodes:
+  # Routers (Docker FRRouting)
+  - { name: R1,  type: router, x: -50,  y: -200 }
+  - { name: R2,  type: router, x:  350, y: -200 }
+  - { name: R3,  type: router, x:  150, y:  200 }
+  - { name: R4,  type: router, x: -250, y:   50 }
+
+  # Switches (GNS3 built-in)
+  - { name: SW1, type: switch, x: -200, y: -150 }  # 192.168.1.0/24
+  - { name: SW2, type: switch, x:  150, y: -250 }  # 192.168.0.0/24
+  - { name: SW3, type: switch, x:  500, y: -100 }  # 192.168.2.0/24
+  - { name: SW4, type: switch, x:  -50, y:  100 }  # 193.1.1.0/24
+  - { name: SW5, type: switch, x:  350, y:  200 }  # 192.168.3.0/24
+
+  # PCs (VPCS)
+  - { name: PC1, type: pc, x: -400, y: -200 }
+  - { name: PC2, type: pc, x:  600, y:  -50 }
+  - { name: PC3, type: pc, x:  450, y:  350 }
+
+# ---------------------------------------------------------------------------
+# Links
+# Docker FRR interfaces: eth0=[0,0]  eth1=[1,0]  eth2=[2,0]  ...
+# Ethernet switch ports:  all on adapter 0 → [0, port_number]
+# VPCS:                   single port → [0, 0]
+# ---------------------------------------------------------------------------
+links:
+  # === Subnet 192.168.1.0/24 (SW1) ===
+  - { node_a: PC1, port_a: [0,0], node_b: SW1, port_b: [0,0] }
+  - { node_a: R1,  port_a: [0,0], node_b: SW1, port_b: [0,1] }   # R1 eth0
+  - { node_a: R4,  port_a: [0,0], node_b: SW1, port_b: [0,2] }   # R4 eth0
+
+  # === Subnet 192.168.0.0/24 (SW2) ===
+  - { node_a: R1,  port_a: [1,0], node_b: SW2, port_b: [0,0] }   # R1 eth1
+  - { node_a: R2,  port_a: [0,0], node_b: SW2, port_b: [0,1] }   # R2 eth0
+
+  # === Subnet 192.168.2.0/24 (SW3) ===
+  - { node_a: R2,  port_a: [1,0], node_b: SW3, port_b: [0,0] }   # R2 eth1
+  - { node_a: PC2, port_a: [0,0], node_b: SW3, port_b: [0,1] }
+
+  # === Subnet 193.1.1.0/24 (SW4) ===
+  - { node_a: R4,  port_a: [1,0], node_b: SW4, port_b: [0,0] }   # R4 eth1
+  - { node_a: R3,  port_a: [0,0], node_b: SW4, port_b: [0,1] }   # R3 eth0
+
+  # === Subnet 192.168.3.0/24 (SW5) ===
+  - { node_a: R3,  port_a: [1,0], node_b: SW5, port_b: [0,0] }   # R3 eth1
+  - { node_a: PC3, port_a: [0,0], node_b: SW5, port_b: [0,1] }
+
+# ---------------------------------------------------------------------------
+# Startup configs
+# ---------------------------------------------------------------------------
+configs:
+  R1:  configs/part1/R1.conf
+  R2:  configs/part1/R2.conf
+  R3:  configs/part1/R3.conf
+  R4:  configs/part1/R4.conf
+  PC1: configs/part1/PC1.vpc
+  PC2: configs/part1/PC2.vpc
+  PC3: configs/part1/PC3.vpc
+
+# ---------------------------------------------------------------------------
+# Ping test plan
+# ---------------------------------------------------------------------------
+tests:
+  - { from: PC1, to: "192.168.2.1",  desc: "PC1 -> PC2 (via R1 → R2)" }
+  - { from: PC1, to: "192.168.3.1",  desc: "PC1 -> PC3 (via R1 → R4 → R3)" }
+  - { from: PC2, to: "192.168.3.1",  desc: "PC2 -> PC3 (via R2 → R1 → R4 → R3)" }
+  - { from: PC2, to: "192.168.1.1",  desc: "PC2 -> PC1 (via R2 → R1)" }
+  - { from: PC3, to: "192.168.1.1",  desc: "PC3 -> PC1 (via R3 → R4 → R1)" }
+  - { from: PC3, to: "192.168.2.1",  desc: "PC3 -> PC2 (via R3 → R4 → R1 → R2)" }

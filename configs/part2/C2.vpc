@@ -1,0 +1,2 @@
+-e set pcname C2
+ip 10.0.2.2/24

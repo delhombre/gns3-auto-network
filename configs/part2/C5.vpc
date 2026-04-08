@@ -1,0 +1,2 @@
+-e set pcname C5
+ip 10.0.4.1/24
